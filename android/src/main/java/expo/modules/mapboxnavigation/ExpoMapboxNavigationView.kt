@@ -90,6 +90,7 @@ import com.mapbox.navigation.voice.model.SpeechAnnouncement
 import com.mapbox.navigation.voice.model.SpeechError
 import com.mapbox.navigation.voice.model.SpeechValue
 import com.mapbox.navigation.voice.model.SpeechVolume
+import com.mapbox.navigation.base.formatter.UnitType
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
@@ -127,6 +128,10 @@ class ExpoMapboxNavigationView(context: Context, appContext: AppContext) :
     private var currentFollowingZoom: Double? = null
     private var vehicleMaxHeight: Double? = null
     private var vehicleMaxWidth: Double? = null
+    private var useMetricUnits: Boolean = true
+
+    private var lastCameraUpdateTime = 0L
+    private val cameraUpdateInterval = 500L
 
     private val onRouteProgressChanged by EventDispatcher()
     private val onCancelNavigation by EventDispatcher()
@@ -406,16 +411,20 @@ class ExpoMapboxNavigationView(context: Context, appContext: AppContext) :
             object : LocationObserver {
                 override fun onNewLocationMatcherResult(
                         locationMatcherResult: LocationMatcherResult
-                ) {}
-                override fun onNewRawLocation(rawLocation: com.mapbox.common.location.Location) {
-                    // Update puck location
+                ) {
+                    val enhancedLocation = locationMatcherResult.enhancedLocation
+                    val currentTime = System.currentTimeMillis()
                     navigationLocationProvider.changePosition(
-                            location = rawLocation,
+                            location = enhancedLocation,
+                            keyPoints = locationMatcherResult.keyPoints,
                     )
-                    // Update viewport data source
-                    viewportDataSource.onLocationChanged(rawLocation)
-                    viewportDataSource.evaluate()
+                    if (currentTime - lastCameraUpdateTime >= cameraUpdateInterval) {
+                        viewportDataSource.onLocationChanged(enhancedLocation)
+                        viewportDataSource.evaluate()
+                        lastCameraUpdateTime = currentTime
+                    }
                 }
+                override fun onNewRawLocation(rawLocation: com.mapbox.common.location.Location) {}
             }
 
     private val arrivalObserver =
@@ -953,6 +962,12 @@ class ExpoMapboxNavigationView(context: Context, appContext: AppContext) :
     }
 
     @com.mapbox.navigation.base.ExperimentalPreviewMapboxNavigationAPI
+    fun setUseMetricUnits(useMetric: Boolean?) {
+        this.useMetricUnits = useMetric ?: true
+        update()
+    }
+
+    @com.mapbox.navigation.base.ExperimentalPreviewMapboxNavigationAPI
     fun setFollowingZoom(followingZoom: Double?) {
         currentFollowingZoom = followingZoom
         viewportDataSource.followingZoomPropertyOverride(followingZoom)
@@ -1018,7 +1033,9 @@ class ExpoMapboxNavigationView(context: Context, appContext: AppContext) :
         }
 
         val distanceFormatter =
-                DistanceFormatterOptions.Builder(context).locale(currentLocale).build()
+                DistanceFormatterOptions.Builder(context).locale(currentLocale)
+                        .unitType(if (useMetricUnits) UnitType.METRIC else UnitType.IMPERIAL)
+                        .build()
         maneuverApi = MapboxManeuverApi(MapboxDistanceFormatter(distanceFormatter))
 
         tripProgressFormatter =
@@ -1057,6 +1074,7 @@ class ExpoMapboxNavigationView(context: Context, appContext: AppContext) :
                         .maxHeight(vehicleMaxHeight ?: null)
                         .maxWidth(vehicleMaxWidth ?: null)
                         .alternatives(currentDisableAlternativeRoutes != true)
+                        .voiceUnits(if (useMetricUnits) "metric" else "imperial")
 
         if (currentWaypointIndices != null) {
             optionsBuilder = optionsBuilder.waypointIndicesList(currentWaypointIndices!!)
