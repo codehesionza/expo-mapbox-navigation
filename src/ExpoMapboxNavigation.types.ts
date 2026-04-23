@@ -53,6 +53,7 @@ export type ExpoMapboxNavigationViewProps = {
   customRasterSourceUrl?: string;
   placeCustomRasterLayerAbove?: string;
   disableAlternativeRoutes?: boolean;
+  force2D?: boolean;
   followingZoom?: number;
   useMetricUnits?: boolean;
   onRouteProgressChanged?: (event: { nativeEvent: ProgressEvent }) => void;

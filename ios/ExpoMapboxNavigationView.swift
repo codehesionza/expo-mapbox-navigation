@@ -62,6 +62,7 @@ class ExpoMapboxNavigationViewController: UIViewController {
     var isUsingRouteMatchingApi: Bool = false
     var vehicleMaxHeight: Double? = nil
     var vehicleMaxWidth: Double? = nil
+    var force2D: Bool = false
     var useMetricUnits: Bool = true
 
     // Throttling properties
@@ -292,6 +293,15 @@ class ExpoMapboxNavigationViewController: UIViewController {
         currentDisableAlternativeRoutes = disableAlternativeRoutes
         update()
     }
+    
+    func setForce2D(force2D: Bool?) {
+        self.force2D = force2D ?? false
+        update()
+        
+        let pitch: CGFloat = force2D == true ? 0.0 : 40.0
+        let navigationMapView = navigationViewController?.navigationMapView
+        navigationMapView?.mapView.mapboxMap.setCamera(to: CameraOptions(pitch: pitch))
+    }
 
     func setUseMetricUnits(useMetric: Bool?) {
         self.useMetricUnits = useMetric ?? true
@@ -301,6 +311,10 @@ class ExpoMapboxNavigationViewController: UIViewController {
     func recenterMap(){
         let navigationMapView = navigationViewController?.navigationMapView
         navigationMapView?.navigationCamera.update(cameraState: .following)
+        
+        if force2D {
+            navigationMapView?.mapView.mapboxMap.setCamera(to: CameraOptions(pitch: 0.0))
+        }
     }
 
     func setIsMuted(isMuted: Bool?){
@@ -314,7 +328,12 @@ class ExpoMapboxNavigationViewController: UIViewController {
         initialLocationZoom = zoom
         let navigationMapView = navigationViewController?.navigationMapView
         if(initialLocation != nil && navigationMapView != nil){
-            navigationMapView!.mapView.mapboxMap.setCamera(to: CameraOptions(center: initialLocation!, zoom: initialLocationZoom ?? 15))
+            let pitch: CGFloat? = force2D ? 0.0 : nil
+            navigationMapView!.mapView.mapboxMap.setCamera(to: CameraOptions(
+                center: initialLocation!, 
+                zoom: initialLocationZoom ?? 15,
+                pitch: pitch
+            ))
         }
     }
 
@@ -476,7 +495,7 @@ class ExpoMapboxNavigationViewController: UIViewController {
         
         let navigationViewController = navigationViewController!
 
-        navigationViewController.showsContinuousAlternatives = currentDisableAlternativeRoutes != true
+        navigationViewController.showsContinuousAlternatives = false
         navigationViewController.usesNightStyleWhileInTunnel = false
         navigationViewController.automaticallyAdjustsStyleForTimeOfDay = false
         navigationViewController.navigationMapView?.mapView.preferredFramesPerSecond = 20
@@ -485,7 +504,12 @@ class ExpoMapboxNavigationViewController: UIViewController {
         navigationMapView!.puckType = .puck2D(.navigationDefault)
 
         if(initialLocation != nil && newNavigationControllerRequired){
-            navigationMapView!.mapView.mapboxMap.setCamera(to: CameraOptions(center: initialLocation!, zoom: initialLocationZoom ?? 15))
+            let pitch: CGFloat? = force2D ? 0.0 : nil
+            navigationMapView!.mapView.mapboxMap.setCamera(to: CameraOptions(
+                center: initialLocation!, 
+                zoom: initialLocationZoom ?? 15,
+                pitch: pitch
+            ))
         }
 
         let style = currentMapStyle != nil ? StyleURI(rawValue: currentMapStyle!) : StyleURI.streets
@@ -495,6 +519,10 @@ class ExpoMapboxNavigationViewController: UIViewController {
                 try navigationMapView!.mapView.mapboxMap.localizeLabels(into: self.currentLocale)
             } catch {}
             self.addCustomRasterLayer()
+            
+            if self.force2D {
+                navigationMapView!.mapView.mapboxMap.setCamera(to: CameraOptions(pitch: 0.0))
+            }
         })
         
 

@@ -80,6 +80,10 @@ public class ExpoMapboxNavigationModule: Module {
         view.controller.setDisableAlternativeRoutes(disableAlternativeRoutes: disableAlternativeRoutes)
       }
 
+      Prop("force2D") { (view: ExpoMapboxNavigationView, force2D: Bool?) in
+        view.controller.setForce2D(force2D: force2D)
+      }
+
       Prop("useMetricUnits") { (view: ExpoMapboxNavigationView, useMetricUnits: Bool?) in
         view.controller.setUseMetricUnits(useMetric: useMetricUnits)
       }
