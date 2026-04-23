@@ -128,6 +128,7 @@ class ExpoMapboxNavigationView(context: Context, appContext: AppContext) :
     private var currentFollowingZoom: Double? = null
     private var vehicleMaxHeight: Double? = null
     private var vehicleMaxWidth: Double? = null
+    private var force2D: Boolean = false
     private var useMetricUnits: Boolean = true
 
     private var lastCameraUpdateTime = 0L
@@ -962,8 +963,23 @@ class ExpoMapboxNavigationView(context: Context, appContext: AppContext) :
     }
 
     @com.mapbox.navigation.base.ExperimentalPreviewMapboxNavigationAPI
+    fun setForce2D(force2D: Boolean?) {
+        this.force2D = force2D ?: false
+        update()
+
+        val pitch = if (force2D == true) 0.0 else 40.0
+
+        // Directly set the camera pitch
+        mapboxMap.setCamera(
+            CameraOptions.Builder()
+                .pitch(pitch)
+                .build()
+        )
+    }
+
+    @com.mapbox.navigation.base.ExperimentalPreviewMapboxNavigationAPI
     fun setUseMetricUnits(useMetric: Boolean?) {
-        this.useMetricUnits = useMetric ?: true
+        this.useMetricUnits = useMetric ?: false
         update()
     }
 
