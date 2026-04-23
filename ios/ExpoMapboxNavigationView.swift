@@ -62,6 +62,11 @@ class ExpoMapboxNavigationViewController: UIViewController {
     var isUsingRouteMatchingApi: Bool = false
     var vehicleMaxHeight: Double? = nil
     var vehicleMaxWidth: Double? = nil
+    var useMetricUnits: Bool = true
+
+    // Throttling properties
+    private var lastCameraUpdateTime: TimeInterval = 0
+    private let cameraUpdateInterval: TimeInterval = 1.0
 
     var onRouteProgressChanged: EventDispatcher? = nil
     var onCancelNavigation: EventDispatcher? = nil
@@ -77,6 +82,7 @@ class ExpoMapboxNavigationViewController: UIViewController {
     private var waypointArrivalCancellable: AnyCancellable? = nil
     private var reroutingCancellable: AnyCancellable? = nil
     private var sessionCancellable: AnyCancellable? = nil
+    private var locationUpdateCancellable: AnyCancellable? = nil
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -134,7 +140,7 @@ class ExpoMapboxNavigationViewController: UIViewController {
             self.onRouteChanged?()            
         }
 
-        sessionCancellable = tripSession!.session.sink { session in 
+        sessionCancellable = tripSession!.session.sink { session in
             let state = session.state
             switch state {
                 case .activeGuidance(let activeGuidanceState):
@@ -147,6 +153,21 @@ class ExpoMapboxNavigationViewController: UIViewController {
             }
         }
 
+        // Add throttled location updates for camera
+        setupThrottledLocationUpdates()
+    }
+
+    private func setupThrottledLocationUpdates() {
+        locationUpdateCancellable = navigation?.locationMatching
+            .throttle(for: .seconds(cameraUpdateInterval), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] _ in
+                guard let self = self else { return }
+                let currentTime = Date().timeIntervalSince1970
+
+                if currentTime - self.lastCameraUpdateTime >= self.cameraUpdateInterval {
+                    self.lastCameraUpdateTime = currentTime
+                }
+            }
     }
 
     deinit {
@@ -154,6 +175,7 @@ class ExpoMapboxNavigationViewController: UIViewController {
         waypointArrivalCancellable?.cancel()
         reroutingCancellable?.cancel()
         sessionCancellable?.cancel()
+        locationUpdateCancellable?.cancel()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -271,6 +293,11 @@ class ExpoMapboxNavigationViewController: UIViewController {
         update()
     }
 
+    func setUseMetricUnits(useMetric: Bool?) {
+        self.useMetricUnits = useMetric ?? true
+        update()
+    }
+
     func recenterMap(){
         let navigationMapView = navigationViewController?.navigationMapView
         navigationMapView?.navigationCamera.update(cameraState: .following)
@@ -322,16 +349,19 @@ class ExpoMapboxNavigationViewController: UIViewController {
     }
 
     func calculateRoutes(waypoints: Array<Waypoint>){
+        let distanceUnit: LengthFormatter.Unit = useMetricUnits ? .meter : .mile
+
         let routeOptions = NavigationRouteOptions(
-            waypoints: waypoints, 
+            waypoints: waypoints,
             profileIdentifier: currentRouteProfile != nil ? ProfileIdentifier(rawValue: currentRouteProfile!) : nil,
             queryItems: [
                 URLQueryItem(name: "exclude", value: currentRouteExcludeList?.joined(separator: ",")),
                 URLQueryItem(name: "max_height", value: String(format: "%.1f", vehicleMaxHeight ?? 0.0)),
-                URLQueryItem(name: "max_width", value: String(format: "%.1f", vehicleMaxWidth ?? 0.0))
+                URLQueryItem(name: "max_width", value: String(format: "%.1f", vehicleMaxWidth ?? 0.0)),
+                URLQueryItem(name: "voice_units", value: useMetricUnits ? "metric" : "imperial")
             ],
-            locale: currentLocale, 
-            distanceUnit: currentLocale.usesMetricSystem ? LengthFormatter.Unit.meter : LengthFormatter.Unit.mile
+            locale: currentLocale,
+            distanceUnit: distanceUnit
         )
 
         calculateRoutesTask = Task {
@@ -348,11 +378,13 @@ class ExpoMapboxNavigationViewController: UIViewController {
     }
 
     func calculateMapMatchingRoutes(waypoints: Array<Waypoint>){
+        let distanceUnit: LengthFormatter.Unit = useMetricUnits ? .meter : .mile
+
         let matchOptions = NavigationMatchOptions(
-            waypoints: waypoints, 
+            waypoints: waypoints,
             profileIdentifier: currentRouteProfile != nil ? ProfileIdentifier(rawValue: currentRouteProfile!) : nil,
             queryItems: [URLQueryItem(name: "exclude", value: currentRouteExcludeList?.joined(separator: ","))],
-            distanceUnit: currentLocale.usesMetricSystem ? LengthFormatter.Unit.meter : LengthFormatter.Unit.mile
+            distanceUnit: distanceUnit
         )
         matchOptions.locale = currentLocale
 
@@ -447,6 +479,7 @@ class ExpoMapboxNavigationViewController: UIViewController {
         navigationViewController.showsContinuousAlternatives = currentDisableAlternativeRoutes != true
         navigationViewController.usesNightStyleWhileInTunnel = false
         navigationViewController.automaticallyAdjustsStyleForTimeOfDay = false
+        navigationViewController.navigationMapView?.mapView.preferredFramesPerSecond = 20
 
         let navigationMapView = navigationViewController.navigationMapView
         navigationMapView!.puckType = .puck2D(.navigationDefault)

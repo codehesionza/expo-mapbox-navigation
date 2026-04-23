@@ -80,6 +80,10 @@ public class ExpoMapboxNavigationModule: Module {
         view.controller.setDisableAlternativeRoutes(disableAlternativeRoutes: disableAlternativeRoutes)
       }
 
+      Prop("useMetricUnits") { (view: ExpoMapboxNavigationView, useMetricUnits: Bool?) in
+        view.controller.setUseMetricUnits(useMetric: useMetricUnits)
+      }
+
       Prop("followingZoom") { (view: ExpoMapboxNavigationView, followingZoom: Double?) in
         view.controller.setFollowingZoom(followingZoom: followingZoom)
       }
